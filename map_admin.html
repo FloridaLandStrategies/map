@@ -78,8 +78,8 @@ input[type=text]{width:145px}
   <div class="logo">FLS Map Intelligence <em>Admin</em></div>
   <div class="controls">
     <div class="btn-group">
-      <button id="btn-pipe" class="on" onclick="setLayer('pipe')">&#9679; Pipeline</button>
-      <button id="btn-comp" onclick="setLayer('comp')">&#9679; Comps</button>
+      <button id="btn-pipe" class="on" onclick="toggleDataLayer('pipe')">&#9679; Pipeline</button>
+      <button id="btn-comp" onclick="toggleDataLayer('comp')">&#9679; Comps</button>
     </div>
     <div class="divider"></div>
     <select id="mkt-filter" onchange="applyFilters()">
@@ -248,10 +248,11 @@ map.on('moveend zoomend', updateViewportCount);
 
 function updateViewportCount() {
   var bounds = map.getBounds();
-  var list = activeLayer === 'pipe' ? renderedPipe : renderedComps;
-  var inView = list.filter(function(d){ return bounds.contains([d.lat, d.lng]); });
+  var list = activeLayer === 'pipe' ? renderedPipe : (activeLayer === 'comp' ? renderedComps : []);
   var vl = document.getElementById('viewport-label');
-  if(inView.length === list.length || list.length === 0){
+  if(!list.length){ vl.textContent = ''; return; }
+  var inView = list.filter(function(d){ return bounds.contains([d.lat, d.lng]); });
+  if(inView.length === list.length){
     vl.textContent = '';
   } else {
     vl.textContent = inView.length.toLocaleString() + ' in view';
@@ -349,6 +350,12 @@ function applyFilters(){
   var q   = document.getElementById('search').value.toLowerCase();
   var count = 0;
 
+  if(activeLayer==='none'){
+    document.getElementById('count-label').textContent = 'No data layer active';
+    updateViewportCount();
+    return;
+  }
+
   if(activeLayer==='pipe'){
     var sg = document.getElementById('pipe-status').value;
     var ut = document.getElementById('pipe-unittype').value;
@@ -398,22 +405,31 @@ function applyFilters(){
   updateViewportCount();
 }
 
-function setLayer(layer){
-  activeLayer=layer;
-  document.getElementById('btn-pipe').classList.toggle('on',layer==='pipe');
-  document.getElementById('btn-comp').classList.toggle('on',layer==='comp');
-  document.getElementById('pipe-status').style.display   = layer==='pipe'?'':'none';
-  document.getElementById('pipe-unittype').style.display = layer==='pipe'?'':'none';
-  document.getElementById('pipe-legend').style.display   = layer==='pipe'?'':'none';
-  document.getElementById('comp-product').style.display  = layer==='comp'?'':'none';
-  document.getElementById('comp-price').style.display    = layer==='comp'?'':'none';
-  document.getElementById('comp-legend').style.display   = layer==='comp'?'':'none';
-  document.getElementById('search').placeholder = layer==='pipe'?'Search project, developer...':'Search project, buyer...';
+function toggleDataLayer(layer){
+  // If clicking the currently active layer, turn it off entirely
+  if(activeLayer === layer){
+    activeLayer = 'none';
+  } else {
+    activeLayer = layer;
+  }
+  document.getElementById('btn-pipe').classList.toggle('on', activeLayer==='pipe');
+  document.getElementById('btn-comp').classList.toggle('on', activeLayer==='comp');
+  document.getElementById('pipe-status').style.display   = activeLayer==='pipe'?'':'none';
+  document.getElementById('pipe-unittype').style.display = activeLayer==='pipe'?'':'none';
+  document.getElementById('pipe-legend').style.display   = activeLayer==='pipe'?'':'none';
+  document.getElementById('comp-product').style.display  = activeLayer==='comp'?'':'none';
+  document.getElementById('comp-price').style.display    = activeLayer==='comp'?'':'none';
+  document.getElementById('comp-legend').style.display   = activeLayer==='comp'?'':'none';
+  document.getElementById('search').placeholder = activeLayer==='comp'?'Search project, buyer...':'Search project, developer...';
   applyFilters();
 }
 
 // ── EXPORT ────────────────────────────────────────────────
 function exportVisible(){
+  if(activeLayer === 'none'){
+    alert('No data layer is active. Turn on Pipeline or Comps to export.');
+    return;
+  }
   var bounds = map.getBounds();
   var wb = XLSX.utils.book_new();
   var now = new Date().toLocaleDateString('en-US');
