@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FLS Admin — Map Intelligence</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="pipe_data.js"></script>
+<script src="comps_data.js"></script>
+<script src="utility_data.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#0d0d0d;color:#f0efe9;height:100vh;display:flex;flex-direction:column;overflow:hidden}
+.header{background:#141414;border-bottom:1px solid #2a2a2a;padding:10px 16px;display:flex;align-items:center;gap:10px;flex-shrink:0;z-index:1000;flex-wrap:wrap}
+.logo{font-size:13px;font-weight:600;color:#fff;white-space:nowrap}
+.logo em{color:#555;font-style:normal;font-weight:400;font-size:11px;margin-left:6px;background:#1e1e1e;padding:2px 7px;border-radius:3px;border:1px solid #333}
+.controls{display:flex;gap:6px;align-items:center;flex:1;flex-wrap:wrap}
+select,input[type=text],input[type=date]{font-size:11px;height:28px;padding:0 8px;border-radius:5px;border:1px solid #2a2a2a;background:#1a1a1a;color:#f0efe9;font-family:inherit;outline:none}
+input[type=text]{width:145px}
+.btn-group{display:flex;border-radius:5px;overflow:hidden;border:1px solid #2a2a2a}
+.btn-group button{height:28px;padding:0 11px;font-size:11px;font-weight:500;border:none;border-right:1px solid #2a2a2a;background:#1a1a1a;color:#777;cursor:pointer;font-family:inherit;white-space:nowrap;transition:all 0.15s}
+.btn-group button:last-child{border-right:none}
+.btn-group button:hover{background:#222;color:#fff}
+.btn-group button.on{background:#fff;color:#111}
+.divider{width:1px;height:20px;background:#2a2a2a;flex-shrink:0}
+.basemap-toggle{display:flex;border-radius:5px;overflow:hidden;border:1px solid #333}
+.basemap-toggle button{height:28px;padding:0 10px;font-size:11px;border:none;border-right:1px solid #333;background:#1a1a1a;color:#666;cursor:pointer;font-family:inherit;transition:all 0.15s}
+.basemap-toggle button:last-child{border-right:none}
+.basemap-toggle button.on{background:#fff;color:#111}
+.legend{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.leg-item{display:flex;align-items:center;gap:4px;font-size:10px;color:#666;white-space:nowrap}
+.leg-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+#map{flex:1;z-index:1}
+.gen-panel{position:absolute;top:58px;right:16px;z-index:500;background:#141414;border:1px solid #2a2a2a;border-radius:10px;width:320px;box-shadow:0 8px 32px rgba(0,0,0,0.6);display:none}
+.gen-panel.open{display:block}
+.gen-header{padding:12px 14px 10px;border-bottom:1px solid #1e1e1e;display:flex;align-items:center;justify-content:space-between}
+.gen-title{font-size:12px;font-weight:600;color:#fff}
+.gen-close{background:none;border:none;color:#555;cursor:pointer;font-size:16px;padding:2px;line-height:1}
+.gen-close:hover{color:#aaa}
+.gen-body{padding:14px}
+.gen-field{margin-bottom:10px}
+.gen-field label{display:block;font-size:10px;color:#666;letter-spacing:0.05em;text-transform:uppercase;margin-bottom:4px}
+.gen-field select,.gen-field input{width:100%;font-size:12px;height:30px;padding:0 8px;border-radius:5px;border:1px solid #2a2a2a;background:#111;color:#f0efe9;font-family:inherit;outline:none}
+.gen-field input[type=date]{height:30px}
+.gen-url{margin:12px 0 10px;background:#0d0d0d;border:1px solid #222;border-radius:6px;padding:8px 10px;font-size:10px;color:#888;word-break:break-all;min-height:38px;line-height:1.6;font-family:monospace}
+.gen-url em{color:#555;font-style:normal}
+.btn-copy{width:100%;height:32px;border-radius:6px;border:none;background:#fff;color:#111;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit;transition:all 0.15s}
+.btn-copy:hover{background:#e5e5e5}
+.btn-copy.copied{background:#22c55e;color:#fff}
+.gen-trigger{height:28px;padding:0 12px;font-size:11px;font-weight:500;border-radius:5px;border:1px solid #22c55e44;background:#22c55e15;color:#22c55e;cursor:pointer;font-family:inherit;white-space:nowrap;display:flex;align-items:center;gap:5px}
+.gen-trigger:hover{background:#22c55e25}
+.export-btn{height:28px;padding:0 12px;font-size:11px;font-weight:500;border-radius:5px;border:1px solid #3b82f644;background:#3b82f615;color:#60a5fa;cursor:pointer;font-family:inherit;white-space:nowrap;display:flex;align-items:center;gap:5px}
+.export-btn:hover{background:#3b82f625}
+.count-bar{background:#141414;border-top:1px solid #1e1e1e;padding:0 16px;font-size:10px;color:#444;flex-shrink:0;display:flex;justify-content:space-between;align-items:center;height:32px}
+.count-bar span{color:#777}
+.viewport-badge{background:#1e1e1e;border:1px solid #2a2a2a;border-radius:4px;padding:2px 8px;font-size:10px;color:#60a5fa;margin-left:8px}
+.tooltip-box{background:#111;border:1px solid #333;border-radius:7px;padding:10px 12px;font-size:11px;line-height:1.6;color:#f0efe9;max-width:240px;box-shadow:0 4px 20px rgba(0,0,0,0.7)}
+.tooltip-box strong{font-size:12px;display:block;margin-bottom:4px;color:#fff}
+.trow{display:flex;justify-content:space-between;gap:12px}
+.tlabel{color:#666}
+.tval{color:#f0efe9;font-weight:500;text-align:right}
+.badge{display:inline-block;padding:1px 6px;border-radius:3px;font-size:10px;font-weight:600}
+.m-JAX{background:#1d4ed8;color:#bfdbfe}
+.m-ORL{background:#166534;color:#bbf7d0}
+.m-TPA{background:#92400e;color:#fde68a}
+.m-PSL{background:#9d174d;color:#fce7f3}
+.m-oth{background:#374151;color:#d1d5db}
+.leaflet-popup-content-wrapper{background:transparent!important;border:none!important;box-shadow:none!important;padding:0!important}
+.leaflet-popup-content{margin:0!important}
+.leaflet-popup-tip{background:#111!important}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="logo">FLS Map Intelligence <em>Admin</em></div>
+  <div class="controls">
+    <div class="btn-group">
+      <button id="btn-pipe" class="on" onclick="toggleDataLayer('pipe')">&#9679; Pipeline</button>
+      <button id="btn-comp" onclick="toggleDataLayer('comp')">&#9679; Comps</button>
+    </div>
+    <div class="divider"></div>
+    <select id="mkt-filter" onchange="applyFilters()">
+      <option value="">All markets</option>
+      <option value="JAX">Jacksonville</option>
+      <option value="ORL">Orlando</option>
+      <option value="TPA">Tampa</option>
+      <option value="PSL">Port St. Lucie</option>
+    </select>
+    <select id="pipe-status" onchange="applyFilters()">
+      <option value="">All statuses</option>
+      <option value="active">Active / Under Construction</option>
+      <option value="approved">Approved</option>
+      <option value="proposed">Proposed / Seeking</option>
+      <option value="complete">Complete</option>
+    </select>
+    <select id="pipe-unittype" onchange="applyFilters()">
+      <option value="">All unit types</option>
+      <option value="sf">Single Family</option>
+      <option value="mf">Multifamily</option>
+      <option value="th">Townhomes</option>
+      <option value="bfr">Build-For-Rent</option>
+      <option value="senior">Senior</option>
+    </select>
+    <select id="comp-product" onchange="applyFilters()" style="display:none">
+      <option value="">All types</option>
+      <option value="SF">Single Family</option>
+      <option value="MF">Multifamily</option>
+      <option value="Retail">Retail</option>
+      <option value="Industrial">Industrial</option>
+      <option value="Mixed">Mixed Use</option>
+      <option value="MPC">MPC</option>
+    </select>
+    <select id="comp-price" onchange="applyFilters()" style="display:none">
+      <option value="0">Any price</option>
+      <option value="2500000">$2.5M+</option>
+      <option value="5000000">$5M+</option>
+      <option value="10000000">$10M+</option>
+    </select>
+    <input id="search" type="text" placeholder="Search project, developer..." oninput="applyFilters()">
+    <div class="divider"></div>
+    <div class="legend" id="pipe-legend">
+      <div class="leg-item"><div class="leg-dot" style="background:#22c55e"></div>Active</div>
+      <div class="leg-item"><div class="leg-dot" style="background:#3b82f6"></div>Approved</div>
+      <div class="leg-item"><div class="leg-dot" style="background:#f59e0b"></div>Proposed</div>
+      <div class="leg-item"><div class="leg-dot" style="background:#6b7280"></div>Complete</div>
+    </div>
+    <div class="legend" id="comp-legend" style="display:none">
+      <div class="leg-item"><div class="leg-dot" style="background:#818cf8"></div>SF</div>
+      <div class="leg-item"><div class="leg-dot" style="background:#f472b6"></div>MF/BFR</div>
+      <div class="leg-item"><div class="leg-dot" style="background:#fb923c"></div>Retail</div>
+      <div class="leg-item"><div class="leg-dot" style="background:#34d399"></div>Industrial</div>
+      <div class="leg-item"><div class="leg-dot" style="background:#a78bfa"></div>Mixed/MPC</div>
+    </div>
+    <div class="divider"></div>
+    <div class="basemap-toggle">
+      <button id="btn-street" class="on" onclick="setBasemap('street')">&#9776; Street</button>
+      <button id="btn-aerial" onclick="setBasemap('aerial')">&#9728; Aerial</button>
+    </div>
+    <button class="export-btn" onclick="exportVisible()">&#8595; Export view</button>
+    <button class="export-btn" id="btn-utilities" onclick="toggleUtilities()" style="border-color:#f59e0b44;background:#f59e0b15;color:#fbbf24">&#9889; Seminole Electric</button>
+    <button class="gen-trigger" onclick="toggleGen()">&#128279; Client link</button>
+  </div>
+</div>
+
+<!-- Link Generator Panel -->
+<div class="gen-panel" id="gen-panel">
+  <div class="gen-header">
+    <span class="gen-title">&#128279; Client link generator</span>
+    <button class="gen-close" onclick="toggleGen()">&#10005;</button>
+  </div>
+  <div class="gen-body">
+    <div class="gen-field">
+      <label>Client view base URL</label>
+      <input type="text" id="gen-base" value="https://floridalandstrategies.github.io/map/map_client.html" oninput="buildUrl()">
+    </div>
+    <div class="gen-field">
+      <label>Layer</label>
+      <select id="gen-layer" onchange="updateGenFields()">
+        <option value="pipe">Pipeline / POG</option>
+        <option value="comp">Land Comps</option>
+      </select>
+    </div>
+    <div class="gen-field">
+      <label>Market</label>
+      <select id="gen-mkt" onchange="buildUrl()">
+        <option value="">All markets</option>
+        <option value="JAX">Jacksonville</option>
+        <option value="ORL">Orlando</option>
+        <option value="TPA">Tampa</option>
+        <option value="PSL">Port St. Lucie</option>
+      </select>
+    </div>
+    <div class="gen-field" id="gen-type-wrap">
+      <label id="gen-type-label">Unit type</label>
+      <select id="gen-type" onchange="buildUrl()">
+        <option value="">All types</option>
+        <option value="sf">Single Family</option>
+        <option value="mf">Multifamily</option>
+        <option value="th">Townhomes</option>
+        <option value="bfr">Build-For-Rent</option>
+        <option value="senior">Senior</option>
+      </select>
+    </div>
+    <div class="gen-field" id="gen-status-wrap">
+      <label>Status</label>
+      <select id="gen-status" onchange="buildUrl()">
+        <option value="">All statuses</option>
+        <option value="active">Active / Under Construction</option>
+        <option value="approved">Approved</option>
+        <option value="proposed">Proposed / Seeking</option>
+        <option value="complete">Complete</option>
+      </select>
+    </div>
+    <div class="gen-field" id="gen-price-wrap" style="display:none">
+      <label>Minimum price</label>
+      <select id="gen-price" onchange="buildUrl()">
+        <option value="">Any price</option>
+        <option value="2500000">$2.5M+</option>
+        <option value="5000000">$5M+</option>
+        <option value="10000000">$10M+</option>
+      </select>
+    </div>
+    <div class="gen-field">
+      <label>Link expiry date (optional)</label>
+      <input type="date" id="gen-expiry" oninput="buildUrl()">
+    </div>
+    <div class="gen-url" id="gen-url"><em>Configure options above to generate link</em></div>
+    <button class="btn-copy" id="btn-copy" onclick="copyUrl()">Copy link</button>
+  </div>
+</div>
+
+<div id="map"></div>
+
+<div class="count-bar">
+  <div style="display:flex;align-items:center;gap:8px">
+    <span id="count-label">Loading...</span>
+    <span class="viewport-badge" id="viewport-label"></span>
+  </div>
+  <span style="color:#333">Admin — Florida Land Strategies</span>
+</div>
+
+<script>
+var PIPE  = PIPE_DATA;
+var COMPS = COMPS_DATA;
+
+var MKT_LABELS   = {JAX:'Jacksonville',ORL:'Orlando',TPA:'Tampa',PSL:'Port St. Lucie'};
+var PIPE_COLORS  = {active:'#22c55e',approved:'#3b82f6',proposed:'#f59e0b',complete:'#6b7280',other:'#9ca3af'};
+var COMP_COLORS  = {SF:'#818cf8',TH:'#818cf8',MF:'#f472b6',BFR:'#f472b6',Retail:'#fb923c',Industrial:'#34d399',Mixed:'#a78bfa',MPC:'#a78bfa',Medical:'#fbbf24',Office:'#60a5fa',Agri:'#86efac',Senior:'#f9a8d4'};
+var UNIT_COLORS  = {sf:'#818cf8',mf:'#f472b6',th:'#fb923c',bfr:'#22d3ee',senior:'#fbbf24'};
+var UNIT_LABELS  = {sf:'Single Family',mf:'Multifamily',th:'Townhomes',bfr:'Build-For-Rent',senior:'Senior'};
+
+// Track all currently rendered records for export & viewport counting
+var renderedPipe  = [];
+var renderedComps = [];
+var activeLayer   = 'pipe';
+
+var map = L.map('map',{center:[29.1,-81.6],zoom:7,zoomControl:true,preferCanvas:true});
+var streetLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{attribution:'&copy; OpenStreetMap &copy; CARTO',subdomains:'abcd',maxZoom:19});
+var aerialLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{attribution:'&copy; Esri',maxZoom:19});
+var labelLayer  = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_only_labels/{z}/{x}/{y}{r}.png',{subdomains:'abcd',maxZoom:19,pane:'overlayPane'});
+streetLayer.addTo(map);
+
+// Update viewport count on move/zoom
+map.on('moveend zoomend', updateViewportCount);
+
+function updateViewportCount() {
+  var bounds = map.getBounds();
+  var list = activeLayer === 'pipe' ? renderedPipe : (activeLayer === 'comp' ? renderedComps : []);
+  var vl = document.getElementById('viewport-label');
+  if(!list.length){ vl.textContent = ''; return; }
+  var inView = list.filter(function(d){ return bounds.contains([d.lat, d.lng]); });
+  if(inView.length === list.length){
+    vl.textContent = '';
+  } else {
+    vl.textContent = inView.length.toLocaleString() + ' in view';
+  }
+}
+
+function setBasemap(t){
+  if(t==='street'){
+    if(map.hasLayer(aerialLayer)) map.removeLayer(aerialLayer);
+    if(map.hasLayer(labelLayer))  map.removeLayer(labelLayer);
+    if(!map.hasLayer(streetLayer)) streetLayer.addTo(map);
+    document.getElementById('btn-street').classList.add('on');
+    document.getElementById('btn-aerial').classList.remove('on');
+  } else {
+    if(map.hasLayer(streetLayer)) map.removeLayer(streetLayer);
+    if(!map.hasLayer(aerialLayer)) aerialLayer.addTo(map);
+    if(!map.hasLayer(labelLayer))  labelLayer.addTo(map);
+    document.getElementById('btn-aerial').classList.add('on');
+    document.getElementById('btn-street').classList.remove('on');
+  }
+}
+
+var layerGroup = L.layerGroup().addTo(map);
+var utilityLayer = L.layerGroup();
+var utilitiesOn = false;
+
+function renderUtilities(){
+  utilityLayer.clearLayers();
+
+  // Generating facilities — diamond markers
+  SEMINOLE_FACILITIES.forEach(function(f){
+    var icon = L.divIcon({
+      className:'',
+      html:'<div style="width:14px;height:14px;background:#f59e0b;border:2px solid #000;transform:rotate(45deg);box-shadow:0 0 6px rgba(245,158,11,0.6)"></div>',
+      iconSize:[14,14],
+      iconAnchor:[7,7]
+    });
+    var popup='<div class="tooltip-box"><strong>&#9889; '+f.n+'</strong>'+
+      '<div style="margin-top:6px">'+
+      '<div class="trow"><span class="tlabel">Type</span><span class="tval">'+f.type+'</span></div>'+
+      '<div class="trow"><span class="tlabel">Capacity</span><span class="tval">'+f.cap+'</span></div>'+
+      '<div class="trow"><span class="tlabel">County</span><span class="tval">'+f.county+'</span></div>'+
+      (f.notes?'<div style="margin-top:5px;font-size:10px;color:#777;line-height:1.5">'+f.notes+'</div>':'')+
+      '</div></div>';
+    L.marker([f.lat,f.lng],{icon:icon}).bindPopup(popup,{maxWidth:260}).addTo(utilityLayer);
+  });
+
+  // Member co-op county markers — only show "relevant" ones (touching JAX/ORL/TPA/PSL core markets)
+  var seen = {};
+  MEMBER_COOPS.filter(function(m){return m.relevant;}).forEach(function(m){
+    var key = m.coop+'|'+m.county;
+    if(seen[key]) return;
+    seen[key]=true;
+    var marker = L.circleMarker([m.lat,m.lng],{
+      radius:7, fillColor:'#fbbf24', color:'#000', weight:1, fillOpacity:0.55, dashArray:'2,2'
+    });
+    marker.bindPopup('<div class="tooltip-box"><strong>'+m.coop+'</strong><div style="margin-top:6px"><div class="trow"><span class="tlabel">County</span><span class="tval">'+m.county+'</span></div><div style="margin-top:5px;font-size:10px;color:#777;line-height:1.5">Seminole Electric Cooperative member — wholesale power distributor for this county. Marker is a county-level reference point, not a precise service boundary.</div></div></div>',{maxWidth:240});
+    marker.addTo(utilityLayer);
+  });
+}
+
+function toggleUtilities(){
+  utilitiesOn = !utilitiesOn;
+  var btn = document.getElementById('btn-utilities');
+  if(utilitiesOn){
+    renderUtilities();
+    utilityLayer.addTo(map);
+    btn.style.background = '#f59e0b';
+    btn.style.color = '#111';
+  } else {
+    map.removeLayer(utilityLayer);
+    btn.style.background = '#f59e0b15';
+    btn.style.color = '#fbbf24';
+  }
+}
+
+function fmt$(n){if(!n)return'—';if(n>=1e6)return'$'+(n/1e6).toFixed(2)+'M';return'$'+Math.round(n).toLocaleString();}
+function fmtN(n){return n!=null?Number(n).toLocaleString():'—';}
+function mktBadge(m){return '<span class="badge m-'+(m||'oth')+'">'+(MKT_LABELS[m]||m||'—')+'</span>';}
+
+function updatePipeLegend(ut){
+  var leg = document.getElementById('pipe-legend');
+  if(ut){
+    leg.innerHTML='<div class="leg-item"><div class="leg-dot" style="background:'+(UNIT_COLORS[ut]||'#9ca3af')+'"></div>'+(UNIT_LABELS[ut]||ut)+' (size = unit count)</div>';
+  } else {
+    leg.innerHTML='<div class="leg-item"><div class="leg-dot" style="background:#22c55e"></div>Active</div><div class="leg-item"><div class="leg-dot" style="background:#3b82f6"></div>Approved</div><div class="leg-item"><div class="leg-dot" style="background:#f59e0b"></div>Proposed</div><div class="leg-item"><div class="leg-dot" style="background:#6b7280"></div>Complete</div>';
+  }
+}
+
+function applyFilters(){
+  layerGroup.clearLayers();
+  renderedPipe  = [];
+  renderedComps = [];
+  var mkt = document.getElementById('mkt-filter').value;
+  var q   = document.getElementById('search').value.toLowerCase();
+  var count = 0;
+
+  if(activeLayer==='none'){
+    document.getElementById('count-label').textContent = 'No data layer active';
+    updateViewportCount();
+    return;
+  }
+
+  if(activeLayer==='pipe'){
+    var sg = document.getElementById('pipe-status').value;
+    var ut = document.getElementById('pipe-unittype').value;
+    updatePipeLegend(ut);
+    PIPE.forEach(function(d){
+      if(mkt && d.mkt!==mkt) return;
+      if(sg  && d.sg!==sg)   return;
+      if(ut){
+        if(ut==='sf'     && !d.sf)     return;
+        if(ut==='mf'     && !d.mf)     return;
+        if(ut==='th'     && !d.th)     return;
+        if(ut==='bfr'    && !d.bfr)    return;
+        if(ut==='senior' && !d.senior) return;
+      }
+      if(q && !((d.n||'').toLowerCase().includes(q)||(d.dev||'').toLowerCase().includes(q)||(d.notes||'').toLowerCase().includes(q))) return;
+      var color = ut?(UNIT_COLORS[ut]||PIPE_COLORS[d.sg]):(PIPE_COLORS[d.sg]||PIPE_COLORS.other);
+      var uc = d.u;
+      if(ut==='sf'  && d.sf)  uc=d.sf;
+      if(ut==='mf'  && d.mf)  uc=d.mf;
+      if(ut==='th'  && d.th)  uc=d.th;
+      if(ut==='bfr' && d.bfr) uc=d.bfr;
+      var r = uc?Math.max(4,Math.min(15,Math.sqrt(uc/70))):5;
+      var bd=[d.sf?'SF: '+fmtN(d.sf):'',d.th?'TH: '+fmtN(d.th):'',d.mf?'MF: '+fmtN(d.mf):'',d.bfr?'BFR: '+fmtN(d.bfr):'',d.senior?'Senior: '+fmtN(d.senior):''].filter(Boolean).join(' · ');
+      var popup='<div class="tooltip-box"><strong>'+d.n+'</strong>'+mktBadge(d.mkt)+'<div style="margin-top:6px"><div class="trow"><span class="tlabel">Developer</span><span class="tval">'+(d.dev||'—')+'</span></div>'+(d.u?'<div class="trow"><span class="tlabel">Total units</span><span class="tval">'+fmtN(d.u)+'</span></div>':'')+(bd?'<div class="trow"><span class="tlabel">Breakdown</span><span class="tval" style="font-size:10px">'+bd+'</span></div>':'')+'<div class="trow"><span class="tlabel">Status</span><span class="tval">'+(d.st||'—')+'</span></div>'+(d.notes?'<div style="margin-top:5px;font-size:10px;color:#777;line-height:1.5">'+d.notes+'</div>':'')+'</div></div>';
+      L.circleMarker([d.lat,d.lng],{radius:r,fillColor:color,color:'rgba(0,0,0,0.4)',weight:0.8,fillOpacity:0.88}).bindPopup(popup,{maxWidth:260}).addTo(layerGroup);
+      renderedPipe.push(d);
+      count++;
+    });
+    document.getElementById('count-label').textContent = count.toLocaleString()+' pipeline projects';
+  } else {
+    var prod = document.getElementById('comp-product').value;
+    var minP = parseFloat(document.getElementById('comp-price').value)||0;
+    COMPS.forEach(function(d){
+      if(mkt  && d.mkt!==mkt)      return;
+      if(prod && d.pr!==prod)       return;
+      if(minP && (!d.p||d.p<minP)) return;
+      if(q && !((d.n||'').toLowerCase().includes(q)||(d.b||'').toLowerCase().includes(q))) return;
+      var color = COMP_COLORS[d.pr]||'#9ca3af';
+      var r = d.p?Math.max(4,Math.min(14,Math.sqrt(d.p/450000))):5;
+      var popup='<div class="tooltip-box"><strong>'+d.n+'</strong>'+mktBadge(d.mkt)+'<div style="margin-top:6px"><div class="trow"><span class="tlabel">Sale Price</span><span class="tval">'+fmt$(d.p)+'</span></div><div class="trow"><span class="tlabel">$/Acre</span><span class="tval">'+(d.ppa?'$'+Math.round(d.ppa).toLocaleString():'—')+'</span></div><div class="trow"><span class="tlabel">Acres</span><span class="tval">'+(d.a||'—')+'</span></div><div class="trow"><span class="tlabel">Units</span><span class="tval">'+(d.u||'—')+'</span></div><div class="trow"><span class="tlabel">Type</span><span class="tval">'+(d.pr||'—')+'</span></div><div class="trow"><span class="tlabel">Buyer</span><span class="tval">'+(d.b||'—')+'</span></div><div class="trow"><span class="tlabel">Date</span><span class="tval">'+(d.d||'—')+'</span></div></div></div>';
+      L.circleMarker([d.lat,d.lng],{radius:r,fillColor:color,color:'rgba(0,0,0,0.4)',weight:0.8,fillOpacity:0.88}).bindPopup(popup,{maxWidth:240}).addTo(layerGroup);
+      renderedComps.push(d);
+      count++;
+    });
+    document.getElementById('count-label').textContent = count.toLocaleString()+' comps';
+  }
+  updateViewportCount();
+}
+
+function toggleDataLayer(layer){
+  // If clicking the currently active layer, turn it off entirely
+  if(activeLayer === layer){
+    activeLayer = 'none';
+  } else {
+    activeLayer = layer;
+  }
+  document.getElementById('btn-pipe').classList.toggle('on', activeLayer==='pipe');
+  document.getElementById('btn-comp').classList.toggle('on', activeLayer==='comp');
+  document.getElementById('pipe-status').style.display   = activeLayer==='pipe'?'':'none';
+  document.getElementById('pipe-unittype').style.display = activeLayer==='pipe'?'':'none';
+  document.getElementById('pipe-legend').style.display   = activeLayer==='pipe'?'':'none';
+  document.getElementById('comp-product').style.display  = activeLayer==='comp'?'':'none';
+  document.getElementById('comp-price').style.display    = activeLayer==='comp'?'':'none';
+  document.getElementById('comp-legend').style.display   = activeLayer==='comp'?'':'none';
+  document.getElementById('search').placeholder = activeLayer==='comp'?'Search project, buyer...':'Search project, developer...';
+  applyFilters();
+}
+
+// ── EXPORT ────────────────────────────────────────────────
+function exportVisible(){
+  if(activeLayer === 'none'){
+    alert('No data layer is active. Turn on Pipeline or Comps to export.');
+    return;
+  }
+  var bounds = map.getBounds();
+  var wb = XLSX.utils.book_new();
+  var now = new Date().toLocaleDateString('en-US');
+
+  if(activeLayer==='pipe'){
+    var rows = renderedPipe.filter(function(d){ return bounds.contains([d.lat,d.lng]); });
+    if(!rows.length){ alert('No pipeline projects in current view.'); return; }
+
+    // Summary
+    var totalUnits = rows.reduce(function(s,d){ return s+(d.u||0); },0);
+    var totalSF    = rows.reduce(function(s,d){ return s+(d.sf||0); },0);
+    var totalMF    = rows.reduce(function(s,d){ return s+(d.mf||0); },0);
+    var totalTH    = rows.reduce(function(s,d){ return s+(d.th||0); },0);
+    var totalBFR   = rows.reduce(function(s,d){ return s+(d.bfr||0); },0);
+    var totalSenior= rows.reduce(function(s,d){ return s+(d.senior||0); },0);
+
+    var summaryData = [
+      ['PIPELINE SUMMARY — MAP VIEW EXPORT'],
+      ['Exported:', now],
+      ['Projects in view:', rows.length],
+      [],
+      ['Total Units', totalUnits],
+      ['Single Family', totalSF],
+      ['Multifamily', totalMF],
+      ['Townhomes', totalTH],
+      ['Build-For-Rent', totalBFR],
+      ['Senior', totalSenior],
+    ];
+    var wsSummary = XLSX.utils.aoa_to_sheet(summaryData);
+    wsSummary['!cols'] = [{wch:22},{wch:16}];
+    XLSX.utils.book_append_sheet(wb, wsSummary, 'Summary');
+
+    // Detail
+    var headers = ['Project','Market','County / Submarket','Developer','Status','Total Units','SF','MF','TH','BFR','Senior','Notes','Latitude','Longitude'];
+    var data = rows.map(function(d){ return [
+      d.n||'', MKT_LABELS[d.mkt]||d.mkt||'', (d.muni||d.sub||''), d.dev||'', d.st||'',
+      d.u||'', d.sf||'', d.mf||'', d.th||'', d.bfr||'', d.senior||'',
+      d.notes||'', d.lat, d.lng
+    ]; });
+    var wsDetail = XLSX.utils.aoa_to_sheet([headers].concat(data));
+    wsDetail['!cols'] = [{wch:32},{wch:14},{wch:20},{wch:24},{wch:22},{wch:12},{wch:8},{wch:8},{wch:8},{wch:8},{wch:8},{wch:36},{wch:12},{wch:12}];
+    // Style header row bold
+    headers.forEach(function(_,i){
+      var ref = XLSX.utils.encode_cell({r:0,c:i});
+      if(!wsDetail[ref]) wsDetail[ref]={};
+      wsDetail[ref].s = {font:{bold:true},fill:{fgColor:{rgb:'1A1A1A'}}};
+    });
+    XLSX.utils.book_append_sheet(wb, wsDetail, 'Pipeline Detail');
+
+    XLSX.writeFile(wb, 'FLS_Pipeline_Export_'+now.replace(/\//g,'-')+'.xlsx');
+
+  } else {
+    var rows = renderedComps.filter(function(d){ return bounds.contains([d.lat,d.lng]); });
+    if(!rows.length){ alert('No comps in current view.'); return; }
+
+    // Summary
+    var withPrice  = rows.filter(function(d){ return d.p; });
+    var totalVol   = withPrice.reduce(function(s,d){ return s+d.p; },0);
+    var avgPPA     = withPrice.filter(function(d){return d.ppa;}).reduce(function(s,d){ return s+d.ppa; },0) / (withPrice.filter(function(d){return d.ppa;}).length||1);
+    var medPPA     = (function(){
+      var ppas = withPrice.filter(function(d){return d.ppa;}).map(function(d){return d.ppa;}).sort(function(a,b){return a-b;});
+      if(!ppas.length) return 0;
+      var m = Math.floor(ppas.length/2);
+      return ppas.length%2 ? ppas[m] : (ppas[m-1]+ppas[m])/2;
+    })();
+
+    var summaryData = [
+      ['LAND COMPS SUMMARY — MAP VIEW EXPORT'],
+      ['Exported:', now],
+      ['Comps in view:', rows.length],
+      [],
+      ['Total Volume', '$'+Math.round(totalVol).toLocaleString()],
+      ['Avg $/Acre', '$'+Math.round(avgPPA).toLocaleString()],
+      ['Median $/Acre', '$'+Math.round(medPPA).toLocaleString()],
+      ['Avg Sale Price', withPrice.length ? '$'+Math.round(totalVol/withPrice.length).toLocaleString() : '—'],
+    ];
+    var wsSummary = XLSX.utils.aoa_to_sheet(summaryData);
+    wsSummary['!cols'] = [{wch:20},{wch:20}];
+    XLSX.utils.book_append_sheet(wb, wsSummary, 'Summary');
+
+    // Detail
+    var headers = ['Project / Location','Market','Submarket','Date','Acres','Sale Price','$/Acre','$/Unit','Product Type','Units','Buyer','Notes','Latitude','Longitude'];
+    var data = rows.map(function(d){ return [
+      d.n||'', MKT_LABELS[d.mkt]||d.mkt||'', d.sub||'', d.d||'',
+      d.a||'', d.p||'', d.ppa||'', d.ppu||'',
+      d.pr||'', d.u||'', d.b||'', d.notes||'', d.lat, d.lng
+    ]; });
+    var wsDetail = XLSX.utils.aoa_to_sheet([headers].concat(data));
+    wsDetail['!cols'] = [{wch:32},{wch:14},{wch:18},{wch:10},{wch:8},{wch:14},{wch:12},{wch:12},{wch:14},{wch:8},{wch:24},{wch:36},{wch:12},{wch:12}];
+    XLSX.utils.book_append_sheet(wb, wsDetail, 'Comps Detail');
+
+    XLSX.writeFile(wb, 'FLS_Comps_Export_'+now.replace(/\//g,'-')+'.xlsx');
+  }
+}
+
+// ── LINK GENERATOR ────────────────────────────────────────
+function toggleGen(){
+  document.getElementById('gen-panel').classList.toggle('open');
+  buildUrl();
+}
+function updateGenFields(){
+  var layer = document.getElementById('gen-layer').value;
+  var isPipe = layer==='pipe';
+  document.getElementById('gen-type-label').textContent = isPipe?'Unit type':'Product type';
+  var typeEl = document.getElementById('gen-type');
+  if(isPipe){
+    typeEl.innerHTML='<option value="">All types</option><option value="sf">Single Family</option><option value="mf">Multifamily</option><option value="th">Townhomes</option><option value="bfr">Build-For-Rent</option><option value="senior">Senior</option>';
+  } else {
+    typeEl.innerHTML='<option value="">All types</option><option value="SF">Single Family</option><option value="MF">Multifamily</option><option value="Retail">Retail</option><option value="Industrial">Industrial</option><option value="Mixed">Mixed Use</option><option value="MPC">MPC</option>';
+  }
+  document.getElementById('gen-status-wrap').style.display = isPipe?'':'none';
+  document.getElementById('gen-price-wrap').style.display  = isPipe?'none':'';
+  buildUrl();
+}
+function buildUrl(){
+  var base   = document.getElementById('gen-base').value.trim();
+  var layer  = document.getElementById('gen-layer').value;
+  var mkt    = document.getElementById('gen-mkt').value;
+  var type   = document.getElementById('gen-type').value;
+  var status = document.getElementById('gen-status').value;
+  var priceEl = document.getElementById('gen-price');
+  var price  = priceEl ? priceEl.value : '';
+  var expiry = document.getElementById('gen-expiry').value;
+  var params = new URLSearchParams();
+  params.set('l', layer);
+  if(mkt)    params.set('m', mkt);
+  if(type)   params.set('t', type);
+  if(status) params.set('s', status);
+  if(price)  params.set('p', price);
+  if(expiry) params.set('exp', expiry.replace(/-/g,''));
+  document.getElementById('gen-url').textContent = (base||'https://floridalandstrategies.github.io/map/map_client.html')+'?'+params.toString();
+}
+function copyUrl(){
+  var url = document.getElementById('gen-url').textContent;
+  navigator.clipboard.writeText(url).then(function(){
+    var btn = document.getElementById('btn-copy');
+    btn.textContent='Copied!';
+    btn.classList.add('copied');
+    setTimeout(function(){btn.textContent='Copy link';btn.classList.remove('copied');},2000);
+  });
+}
+
+applyFilters();
+buildUrl();
+</script>
+</body>
+</html>
