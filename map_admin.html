@@ -286,7 +286,7 @@ function renderUtilities(){
   SEMINOLE_FACILITIES.forEach(function(f){
     var icon = L.divIcon({
       className:'',
-      html:'<div style="width:14px;height:14px;background:#f59e0b;border:2px solid #000;transform:rotate(45deg);box-shadow:0 0 6px rgba(245,158,11,0.6)"></div>',
+      html:'<div style="width:14px;height:14px;background:'+(f.color||'#f59e0b')+';border:2px solid #000;transform:rotate(45deg);box-shadow:0 0 6px '+(f.color||'#f59e0b')+'99"></div>',
       iconSize:[14,14],
       iconAnchor:[7,7]
     });
