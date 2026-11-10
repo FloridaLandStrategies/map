@@ -7,8 +7,6 @@
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="utility_data.js"></script>
-<script src="pipeline_layer.js"></script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#0d0d0d;color:#f0efe9;height:100vh;display:flex;flex-direction:column;overflow:hidden}
@@ -139,7 +137,6 @@ input[type=text]{width:145px}
       <button id="btn-aerial" class="on" onclick="setBasemap('aerial')">&#9728; Aerial</button>
     </div>
     <button class="export-btn" onclick="exportVisible()">&#8595; Export view</button>
-    <button class="export-btn" id="btn-utilities" onclick="toggleUtilities()" style="border-color:#f59e0b44;background:#f59e0b15;color:#fbbf24">&#9889; Seminole Electric</button>
     <button class="gen-trigger" onclick="toggleGen()">&#128279; Client link</button>
   </div>
 </div>
@@ -275,59 +272,6 @@ function setBasemap(t){
 }
 
 var layerGroup = L.layerGroup().addTo(map);
-var utilityLayer = L.layerGroup();
-var utilitiesOn = false;
-
-function renderUtilities(){
-  utilityLayer.clearLayers();
-
-  // Generating facilities — diamond markers
-  SEMINOLE_FACILITIES.forEach(function(f){
-    var icon = L.divIcon({
-      className:'',
-      html:'<div style="width:14px;height:14px;background:'+(f.color||'#f59e0b')+';border:2px solid #000;transform:rotate(45deg);box-shadow:0 0 6px '+(f.color||'#f59e0b')+'99"></div>',
-      iconSize:[14,14],
-      iconAnchor:[7,7]
-    });
-    var popup='<div class="tooltip-box"><strong>&#9889; '+f.n+'</strong>'+
-      '<div style="margin-top:6px">'+
-      '<div class="trow"><span class="tlabel">Type</span><span class="tval">'+f.type+'</span></div>'+
-      '<div class="trow"><span class="tlabel">Capacity</span><span class="tval">'+f.cap+'</span></div>'+
-      '<div class="trow"><span class="tlabel">County</span><span class="tval">'+f.county+'</span></div>'+
-      (f.notes?'<div style="margin-top:5px;font-size:10px;color:#777;line-height:1.5">'+f.notes+'</div>':'')+
-      '</div></div>';
-    L.marker([f.lat,f.lng],{icon:icon}).bindPopup(popup,{maxWidth:260}).addTo(utilityLayer);
-  });
-
-  // Member co-op county markers — only show "relevant" ones (touching JAX/ORL/TPA/PSL core markets)
-  var seen = {};
-  MEMBER_COOPS.filter(function(m){return m.relevant;}).forEach(function(m){
-    var key = m.coop+'|'+m.county;
-    if(seen[key]) return;
-    seen[key]=true;
-    var marker = L.circleMarker([m.lat,m.lng],{
-      radius:7, fillColor:'#fbbf24', color:'#000', weight:1, fillOpacity:0.55, dashArray:'2,2'
-    });
-    marker.bindPopup('<div class="tooltip-box"><strong>'+m.coop+'</strong><div style="margin-top:6px"><div class="trow"><span class="tlabel">County</span><span class="tval">'+m.county+'</span></div><div style="margin-top:5px;font-size:10px;color:#777;line-height:1.5">Seminole Electric Cooperative member — wholesale power distributor for this county. Marker is a county-level reference point, not a precise service boundary.</div></div></div>',{maxWidth:240});
-    marker.addTo(utilityLayer);
-  });
-}
-
-function toggleUtilities(){
-  utilitiesOn = !utilitiesOn;
-  var btn = document.getElementById('btn-utilities');
-  if(utilitiesOn){
-    renderUtilities();
-    utilityLayer.addTo(map);
-    btn.style.background = '#f59e0b';
-    btn.style.color = '#111';
-  } else {
-    map.removeLayer(utilityLayer);
-    btn.style.background = '#f59e0b15';
-    btn.style.color = '#fbbf24';
-  }
-}
-
 function fmt$(n){if(!n)return'—';if(n>=1e6)return'$'+(n/1e6).toFixed(2)+'M';return'$'+Math.round(n).toLocaleString();}
 function fmtN(n){return n!=null?Number(n).toLocaleString():'—';}
 function mktBadge(m){return '<span class="badge m-'+(m||'oth')+'">'+(MKT_LABELS[m]||m||'—')+'</span>';}
