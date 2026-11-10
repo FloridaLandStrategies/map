@@ -7,8 +7,6 @@
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="pipe_data.js"></script>
-<script src="comps_data.js"></script>
 <script src="utility_data.js"></script>
 <script src="pipeline_layer.js"></script>
 <style>
@@ -76,7 +74,7 @@ input[type=text]{width:145px}
 <body>
 
 <div class="header">
-  <div class="logo">FLS Map Intelligence <em>Admin</em></div>
+  <div class="logo">FLS Map Intelligence <em>Admin</em><em id="data-upd" style="display:none"></em></div>
   <div class="controls">
     <div class="btn-group">
       <button id="btn-pipe" class="on" onclick="toggleDataLayer('pipe')">&#9679; Pipeline</button>
@@ -137,8 +135,8 @@ input[type=text]{width:145px}
     </div>
     <div class="divider"></div>
     <div class="basemap-toggle">
-      <button id="btn-street" class="on" onclick="setBasemap('street')">&#9776; Street</button>
-      <button id="btn-aerial" onclick="setBasemap('aerial')">&#9728; Aerial</button>
+      <button id="btn-street" onclick="setBasemap('street')">&#9776; Street</button>
+      <button id="btn-aerial" class="on" onclick="setBasemap('aerial')">&#9728; Aerial</button>
     </div>
     <button class="export-btn" onclick="exportVisible()">&#8595; Export view</button>
     <button class="export-btn" id="btn-utilities" onclick="toggleUtilities()" style="border-color:#f59e0b44;background:#f59e0b15;color:#fbbf24">&#9889; Seminole Electric</button>
@@ -223,7 +221,7 @@ input[type=text]{width:145px}
   <span style="color:#333">Admin — Florida Land Strategies</span>
 </div>
 
-<script>
+<script type="text/plain" id="fls-main">
 var PIPE  = PIPE_DATA;
 var COMPS = COMPS_DATA;
 
@@ -241,8 +239,8 @@ var activeLayer   = 'pipe';
 var map = L.map('map',{center:[29.1,-81.6],zoom:7,zoomControl:true,preferCanvas:true});
 var streetLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{attribution:'&copy; OpenStreetMap &copy; CARTO',subdomains:'abcd',maxZoom:19});
 var aerialLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{attribution:'&copy; Esri',maxZoom:19});
-var labelLayer  = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_only_labels/{z}/{x}/{y}{r}.png',{subdomains:'abcd',maxZoom:19,pane:'overlayPane'});
-streetLayer.addTo(map);
+var labelLayer  = L.layerGroup([L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,pane:'overlayPane',opacity:.85}),L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_only_labels/{z}/{x}/{y}{r}.png',{subdomains:'abcd',maxZoom:19,pane:'overlayPane'})]);
+aerialLayer.addTo(map); labelLayer.addTo(map);
 
 // Update viewport count on move/zoom
 map.on('moveend zoomend', updateViewportCount);
@@ -575,6 +573,47 @@ function copyUrl(){
 
 applyFilters();
 buildUrl();
+</script>
+<div id="fls-lock" style="position:fixed;inset:0;z-index:5000;background:#0d0d0d;display:flex;align-items:center;justify-content:center;padding:16px">
+  <form id="fls-lock-form" style="width:100%;max-width:340px;background:#141414;border:1px solid #2a2a2a;border-radius:8px;padding:22px;display:flex;flex-direction:column;gap:12px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#f0efe9">
+    <div style="font-size:15px;font-weight:600">FLS Map Intelligence</div>
+    <div id="fls-lock-msg" style="font-size:12px;color:#999;line-height:1.5">Enter the team password to load the map data.</div>
+    <input id="fls-lock-pw" type="password" autocomplete="current-password" placeholder="Team password" style="height:36px;padding:0 10px;border-radius:5px;border:1px solid #333;background:#1a1a1a;color:#f0efe9;font-size:14px">
+    <label style="display:flex;gap:8px;align-items:center;font-size:12px;color:#999"><input id="fls-lock-rem" type="checkbox" checked> Remember on this device</label>
+    <button id="fls-lock-btn" type="submit" style="height:36px;border-radius:5px;border:0;background:#fff;color:#111;font-weight:600;font-size:13px;cursor:pointer">Unlock map</button>
+  </form>
+</div>
+<script>
+(function(){
+  var KEY='fls-map-pw';
+  function upd(){var e=document.getElementById('data-upd');if(e&&window.FLS_DATA_UPDATED){e.textContent='Data as of '+new Date(FLS_DATA_UPDATED).toLocaleDateString();e.style.display='';}}
+  function runMain(d){
+    window.PIPE_DATA=d.P||[];window.COMPS_DATA=d.C||[];window.FLS_DATA_UPDATED=d.updated||'';
+    document.getElementById('fls-lock').remove();
+    var s=document.createElement('script');s.text=document.getElementById('fls-main').textContent;document.body.appendChild(s);upd();
+  }
+  var msg=document.getElementById('fls-lock-msg');
+  var pwEl=document.getElementById('fls-lock-pw'),btnEl=document.getElementById('fls-lock-btn');pwEl.disabled=true;btnEl.disabled=true;msg.textContent='Loading map data…';
+  function b64(s){var b=atob(s),u=new Uint8Array(b.length);for(var i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u;}
+  async function decrypt(pw){
+    var E=window.FLS_ENC,enc=new TextEncoder();
+    var base=await crypto.subtle.importKey('raw',enc.encode(pw),'PBKDF2',false,['deriveKey']);
+    var key=await crypto.subtle.deriveKey({name:'PBKDF2',salt:b64(E.salt),iterations:E.iter,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['decrypt']);
+    var buf=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(E.iv)},key,b64(E.ct));
+    if(E.gz){buf=await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();}
+    return JSON.parse(new TextDecoder().decode(buf));
+  }
+  async function attempt(pw,remember,quiet){
+    try{var d=await decrypt(pw);try{if(remember)localStorage.setItem(KEY,pw);else localStorage.removeItem(KEY);}catch(e){}runMain(d);return true;}
+    catch(e){if(!quiet){msg.textContent='That password didn’t unlock the data. Check it and try again.';msg.style.color='#f87171';}try{if(quiet)localStorage.removeItem(KEY);}catch(e2){}return false;}
+  }
+  document.getElementById('fls-lock-form').addEventListener('submit',function(ev){ev.preventDefault();var pw=document.getElementById('fls-lock-pw').value;if(!pw)return;var btn=document.getElementById('fls-lock-btn');btn.disabled=true;btn.textContent='Unlocking…';attempt(pw,document.getElementById('fls-lock-rem').checked,false).then(function(ok){if(!ok){btn.disabled=false;btn.textContent='Unlock map';}});});
+  fetch('fls_data.json?t='+Date.now(),{cache:'no-store'}).then(function(r){if(!r.ok)throw new Error(r.status);return r.json();}).then(function(j){
+    window.FLS_ENC=j;pwEl.disabled=false;btnEl.disabled=false;msg.textContent='Enter the team password to load the map data.';
+    var saved=null;try{saved=localStorage.getItem(KEY);}catch(e){}
+    if(saved)attempt(saved,true,true);else pwEl.focus();
+  }).catch(function(){msg.textContent='The map data file (fls_data.json) is missing. Save it from the workbench and upload it to GitHub.';});
+})();
 </script>
 </body>
 </html>
